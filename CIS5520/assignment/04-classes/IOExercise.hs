@@ -28,10 +28,6 @@ lengthProgram = do
   putStrLn ("The length of the list is" ++ show x)
   return x
 
-{-
->
--}
-
 anotherProgram :: IO ()
 anotherProgram = do
   putStrLn "What is your name?"
@@ -43,3 +39,30 @@ anotherProgram = do
       putStrLn "Really!!"
     else putStrLn ("Hello " ++ inpStr)
   putStrLn "That's all!"
+
+
+simpleProgram' :: IO ()
+simpleProgram' =
+  putStrLn "This is a simple program that does IO."
+  >> putStrLn "What is your name?"
+  >> getLine
+  >>= \inputStr -> putStrLn $ "Welcome to Haskell, " ++ inputStr ++ "!"
+
+lengthProgram' :: IO Int
+lengthProgram' =
+  let x = length [1, 2, 3, 4, 5, 6]
+  in putStrLn ("The length of the list is" ++ show x)
+  >> return x
+
+anotherProgram' :: IO ()
+anotherProgram' =
+  putStrLn "What is your name?"
+  >> getLine
+  >>= (\inpStr ->
+        if inpStr == "Haskell" then
+            putStrLn "You rock!"
+            -- >> return ()
+            >> putStrLn "Really!!"
+        else
+            putStrLn $ "Hello " ++ inpStr)
+  >> putStrLn "That's all!"
