@@ -106,7 +106,10 @@ have imported it above. So you can try this out even if you have not completed t
 -}
 
 infixOrder1 :: Tree a -> [a]
-infixOrder1 = undefined
+infixOrder1 tr = DL.toList (f tr)
+  where f Empty          = DL.empty
+        f (Branch v l r) =
+          f l `DL.append` DL.singleton v `DL.append` f r
 
 tinfixOrder1 :: Test
 tinfixOrder1 = "infixOrder1a" ~: infixOrder1 exTree ~?= [1, 2, 4, 5, 9, 7]
@@ -126,7 +129,9 @@ definitions in that file.
 -}
 
 infixOrder2 :: Tree Int -> [Int]
-infixOrder2 = undefined
+infixOrder2 tr = f tr $ []
+  where f Empty          = id
+        f (Branch v l r) = f l . (v:) . f r
 
 {-
 On my microbenchmark, this also sped up the traversal!
@@ -147,7 +152,9 @@ that we need for an infix traversal:
 -}
 
 foldrTree :: (a -> b -> b) -> b -> Tree a -> b
-foldrTree f b t = undefined
+foldrTree _ z Empty          = z
+foldrTree f z (Branch v l r) = foldrTree f folded l
+  where folded = v `f` foldrTree f z r
 
 {-
 >
@@ -185,7 +192,9 @@ folds over the tree in the opposite order.
 -}
 
 foldlTree :: (b -> a -> b) -> b -> Tree a -> b
-foldlTree = undefined
+foldlTree _ z Empty          = z
+foldlTree f z (Branch v l r) = foldlTree f folded r
+  where folded = foldlTree f z l `f` v
 
 revOrder :: Tree a -> [a]
 revOrder = foldlTree (flip (:)) []
@@ -206,7 +215,8 @@ Define `foldrTree` and `foldlTree` in terms of `foldTree`. (This is challenging!
 -}
 
 foldrTree' :: (a -> b -> b) -> b -> Tree a -> b
-foldrTree' = undefined
+--            (a -> (b' -> b') -> (b' -> b')) -> (b' -> b') -> Tree a -> (b' -> b')
+foldrTree' f z t = foldTree (\v lf rf -> lf . f v . rf) id t z
 
 tree1 :: Tree Int
 tree1 = Branch 1 (Branch 2 Empty Empty) (Branch 3 Empty Empty)
@@ -215,7 +225,7 @@ tfoldrTree' :: Test
 tfoldrTree' = "foldrTree'" ~: foldrTree' (+) 0 tree1 ~?= 6
 
 foldlTree' :: (b -> a -> b) -> b -> Tree a -> b
-foldlTree' = undefined
+foldlTree' f z t = foldTree (\v lf rf -> rf . flip f v . lf) id t z
 
 tfoldlTree' :: Test
 tfoldlTree' = "foldlTree'" ~: foldlTree' (+) 0 tree1 ~?= 6
