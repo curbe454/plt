@@ -239,10 +239,15 @@ instance. This invariant lets you write faster code than you would otherwise
 be able to do.
 
 > instance Ord a => Semigroup (SortedList a) where
->   l1 <> l2 = undefined
+>   (SL l1) <> (SL l2) = SL (merge l1 l2)
+>     where merge [] ys = ys
+>           merge xs [] = xs
+>           merge xs@(x:xs') ys@(y:ys')
+>               | x <= y    = x : merge xs' ys
+>               | otherwise = y : merge xs ys'
 
 > instance Ord a => Monoid (SortedList a) where
->   mempty = undefined
+>   mempty = SL []
 
 Make sure that your implementation only produces sorted lists, and also
 satisfies the properties of monoids!
@@ -285,7 +290,11 @@ A first example: `minimum`. (Note: this definition does not have the same type
 as the `minimum` function in the standard library.)
 
 > minimum :: SortedList a -> Maybe a
-> minimum = undefined
+> minimum = headMaybe . toList
+>
+> headMaybe :: [a] -> Maybe a
+> headMaybe (x:_) = Just x
+> headMaybe []    = Nothing
 
 > testMinimum :: Test
 > testMinimum =
@@ -308,7 +317,9 @@ Another operation which can be made more efficient for `SortedList`s is
 calculating the number of distinct values in the list.
 
 > numDistinct :: Ord a => SortedList a -> Int
-> numDistinct = undefined
+> numDistinct = f . toList
+>   where f []     = 0
+>         f (x:xs) = 1 + f (dropWhile (==x) xs)
 
 > testNumDistinct :: Test
 > testNumDistinct = TestList
@@ -321,7 +332,10 @@ calculating the number of distinct values in the list.
 We can also count how many times every distinct value occurs in the list:
 
 > count :: Eq a => SortedList a -> SortedList (a, Integer)
-> count = undefined
+> count = SL . f . toList
+>   where f []       = []
+>         f xs@(x:_) = case span (==x) xs of
+>             (as, xs') -> (x, toInteger $ List.length as) : f xs'
 
 Your implementation of `count` should result in another genuine, legal
 `SortedList`. Convince yourself that it does before moving on, keeping in mind
@@ -342,7 +356,12 @@ be able to map a function over a `SortedList`, just like we can over an ordinary
 list. This doesn't work, though. Why?
 
 > whyNoFunctor :: String
-> whyNoFunctor = undefined
+> whyNoFunctor = "To implement Functor for `SortedList a`, we need a `Ord b` so"
+>   ++ "so that there is `fmap :: (a -> b) -> SortedList a -> SortedList b`.\n"
+>   ++ "\n"
+>   ++ "instance Functor SortedList where\n"
+>   ++ "  fmap :: Ord b => (a -> b) -> SortedList a -> SortedList b\n"
+>   ++ "  fmap f = SL . List.sort . map f . toList\n"
 
 At this point, we have finished defining the internal implementation of
 `SortedList`s. Because all the operations we expose to the user of this module
