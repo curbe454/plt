@@ -20,7 +20,8 @@ function).
 > -- >>> insert 2 [0,1,3,4]
 > -- [0,1,2,3,4]
 > insert :: Ord a => a -> [a] -> [a]
-> insert = undefined
+> insert v (x:xs) = if v <= x then v : x : xs else x : insert v xs
+> insert v []       = [v]
 
 Using this function, we can define the *insertion sort* algorithm over
 lists. Insertion sort, like several other sorting algorithms, is *incremental*
@@ -30,7 +31,7 @@ time, and when it finishes processing the input, its work is done. Using the
 list sorted. You must express your answer in terms of a fold.
 
 > insertionSort :: Ord a => [a] -> [a]
-> insertionSort = undefined
+> insertionSort = foldr insert []
 
 Keep in mind that this sorting algorithm, although succinct, is not efficient
 -- it has O(N ^ 2) asymptotic complexity.
@@ -55,7 +56,7 @@ thing to do with `SortedList`s is to construct them from arbitrary lists --
 that is, to sort an arbitrary list and produce a `SortedList` with the result.
 
 > sortedFromList :: Ord a => [a] -> SortedList a
-> sortedFromList = undefined
+> sortedFromList = foldr (<>) mempty . map SL.singleton
 
 By projecting out the underlying list, we get a sorting function, that we'll
 call `sortedListSort`.
@@ -87,7 +88,7 @@ here that we could abstract! (There is.) Let's express it by making the
 In order to make this work, define the `foldMapList` combinator.
 
 > foldMapList :: Monoid m => (a -> m) -> [a] -> m
-> foldMapList f = undefined
+> foldMapList f = foldr (<>) mempty . map f
 
 Again, we can project out the underlying list to get a list sorting function.
 
@@ -122,7 +123,7 @@ ordinary numeric operations like `(+)`, `(*)`, `sum`, or `product`, and eschew
 explicit recursion.
 
 > sumOfProducts :: Num a => [[a]] -> a
-> sumOfProducts = undefined
+> sumOfProducts = getSum . foldMapList (Sum . getProduct . foldMapList Product)
 
 > testSumOfProducts :: Test
 > testSumOfProducts = sumOfProducts [[1],[2,3],[4,5,6],[7,8,9,10]] ~?= (5167 :: Int)
@@ -181,10 +182,16 @@ take you.
 >               | Pop Integer deriving (Eq,Show)
 
 > instance Functor Crispy where
->   fmap = undefined
+>   fmap f (Snap l vs r) = Snap (f l) (map f vs) (f r)
+>   fmap f (Crackle xs)  = Crackle $ map (map (fmap f)) xs
+>   fmap _ (Pop v)       = Pop v
 
 > instance Foldable Crispy where
->   foldMap = undefined
+>   foldMap f = fold . fmap f
+>     where fold :: Monoid m => Crispy m -> m
+>           fold (Snap l vs r) = l <> foldr (<>) mempty vs <> r
+>           fold (Crackle xs) = foldr ((<>) . foldr ((<>) . fold) mempty) mempty xs
+>           fold (Pop v)      = mempty
 
 > testCrispy :: Test
 > testCrispy =
@@ -217,7 +224,9 @@ different way. First, implement the `divide` function, which splits a
 `DivideList` in its middle, returning the result of the split.
 
 > divide :: DivideList a -> (DivideList a, DivideList a)
-> divide = undefined
+> divide dl = (k take, k drop)
+>   where k g = DivideList $ g (length l `div` 2) l
+>         l = getDivideList dl
 
 > testDivide :: Test
 > testDivide = TestList [ divide (DivideList "abcd") ~?=
@@ -238,7 +247,11 @@ slightly non-trivial edge cases.
 > instance Foldable DivideList where
 >   foldMap f xs =
 >     case divide xs of
->       (DivideList as, DivideList bs) -> undefined
+>       (DivideList [], DivideList []) -> mempty
+>       (DivideList [], DivideList [y]) -> f y
+>       -- (DivideList [x], DivideList []) -> f x  -- since I used `div` in `divide`
+>       (DivideList [x], DivideList [y]) -> f x <> f y
+>       (as, bs) -> foldMap f as <> foldMap f bs
 
 > testDivideList :: Test
 > testDivideList =
@@ -256,8 +269,8 @@ implementation of `sortedListSort'` above -- does its input type need to only be
 a list? Generalize its type signature so that it outputs a list of sorted
 elements located inside an arbitrary `Foldable` structure.
 
-> -- foldSort ::
-> foldSort = undefined -- implementation should use foldMap
+> foldSort :: (Ord a, Foldable t) => t a -> [a]
+> foldSort = SL.toList . foldMap SL.singleton
 
 By parameterizing over any `Foldable` container, what we've done is to *factor
 out the folding strategy* into the choice of original container! To pick a
