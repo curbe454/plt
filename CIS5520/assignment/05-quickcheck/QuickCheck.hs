@@ -300,7 +300,7 @@ We can write a similar property for the maximum element too.
 
 prop_qsort_nn_max :: [Int] -> Property
 prop_qsort_nn_max xs =
-  undefined
+  not (null xs) ==> last (qsort xs) == maximum xs
 
 {-
 ~~~~~{.haskell}
@@ -386,7 +386,7 @@ lists of distinct elements
 -}
 
 isDistinct :: Eq a => [a] -> Bool
-isDistinct = undefined
+isDistinct xs = List.nub xs == xs
 
 prop_qsort_distinct :: [Int] -> Bool
 prop_qsort_distinct = isDistinct . qsort
@@ -505,7 +505,7 @@ requires that the input list be ordered. If we QC the property
 ghci> quickCheck prop_insert_ordered
 ~~~~~
 
-<FILL IN WHAT HAPPENS HERE!>
+*** Gave up! Passed only 71 tests; 1000 discarded tests.
 
 *Aside* the above example also illustrates the benefit of
 writing the property as `p ==> q` instead of using the boolean
@@ -566,6 +566,57 @@ ordered inputs had length `N`, and satisfied the predicate denoted by the
 string `COND`.
 
 What percentage of lists were ordered? How long were they?  <FILL IN HERE>
+
++++ OK, passed 100 tests:
+ 9% Ordered, 0
+ 6% Ordered, 1
+ 5% Not Ordered, 11
+ 4% Not Ordered, 21
+ 3% Not Ordered, 13
+ 3% Not Ordered, 14
+ 3% Not Ordered, 24
+ 3% Not Ordered, 27
+ 3% Not Ordered, 28
+ 3% Not Ordered, 3
+ 3% Not Ordered, 43
+ 3% Not Ordered, 7
+ 3% Not Ordered, 8
+ 2% Not Ordered, 10
+ 2% Not Ordered, 12
+ 2% Not Ordered, 16
+ 2% Not Ordered, 19
+ 2% Not Ordered, 26
+ 2% Not Ordered, 34
+ 2% Not Ordered, 4
+ 2% Not Ordered, 50
+ 2% Not Ordered, 51
+ 2% Not Ordered, 6
+ 2% Not Ordered, 65
+ 2% Not Ordered, 70
+ 2% Not Ordered, 78
+ 1% Not Ordered, 15
+ 1% Not Ordered, 17
+ 1% Not Ordered, 18
+ 1% Not Ordered, 20
+ 1% Not Ordered, 22
+ 1% Not Ordered, 25
+ 1% Not Ordered, 29
+ 1% Not Ordered, 31
+ 1% Not Ordered, 35
+ 1% Not Ordered, 36
+ 1% Not Ordered, 40
+ 1% Not Ordered, 47
+ 1% Not Ordered, 48
+ 1% Not Ordered, 52
+ 1% Not Ordered, 55
+ 1% Not Ordered, 56
+ 1% Not Ordered, 57
+ 1% Not Ordered, 58
+ 1% Not Ordered, 59
+ 1% Not Ordered, 72
+ 1% Not Ordered, 89
+ 1% Ordered, 2
+ 1% Ordered, 3
 
 Generating Data
 ===============
@@ -802,7 +853,7 @@ Use the operators above to define generators. Make sure that you test them out
 -}
 
 genBool :: Gen Bool
-genBool = undefined
+genBool = return True
 
 -- >>> QC.sample' genBool
 
@@ -939,7 +990,8 @@ our generator is producing.
 This is not bad, but there is still something undesirable.
 What is wrong with this output?
 
-<FILL IN HERE>
+-- I find one of result is `[237,48745,0,0,0,0,0,0,5,33,0]`. Some big trees and
+-- many empty trees.
 
 This version fixes that problem. We only choose `Empty` one third of the time.
 -}
@@ -1043,6 +1095,9 @@ ghci> quickCheck prop_treeSum
 *** Failed! Falsified (after 13 tests):
 Branch (-6) (Branch 2 (Branch (-3) Empty (Branch 12 Empty Empty)) (Branch 11 Empty Empty)) (Branch 0 (Branch 2 (Branch 6 Empty Empty) Empty) (Branch 11 (Branch (-9) Empty Empty) (Branch 4 Empty Empty)))
 ~~~~~~~~~~~~
+
+-- NOTE: I tried this:
+--       `sequence_ $ map (quickCheck . noShrinking $) (replicate 10 prop_treeSum)`.
 
 But, this counterexample doesn't really help me find the bug in my code.
 
