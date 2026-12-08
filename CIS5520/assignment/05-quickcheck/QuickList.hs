@@ -176,15 +176,16 @@ implementation of `minimum` that doesn't satisfy your property.
 (Don't forget to fill in the type signature for `prop_minimum`!)
 -}
 
-prop_minimum :: Ord a => ([a] -> a) -> Undefined
-prop_minimum minimum' = undefined
+prop_minimum :: Ord a => ([a] -> a) -> [a] -> Property
+prop_minimum minimum' xs =
+  not (null xs) ==> minimum' xs == head (List.sort xs)
 
 {-
 Also define a buggy implementation that can be identified by your property.
 -}
 
 minimumBug :: Ord a => [a] -> a
-minimumBug = undefined
+minimumBug = maximum
 
 {-
 Be careful when testing your code with ghci. Make sure that you provide
@@ -244,7 +245,7 @@ to restrict the domain of arbitrarily generated values:
     60
     -1780
     3770
-    ghci> sample (arbitrary :: Gen NonNegative Int)
+    ghci> sample (arbitrary :: Gen (NonNegative Int))
     NonNegative {getNonNegative = 1}
     NonNegative {getNonNegative = 0}
     NonNegative {getNonNegative = 1}
@@ -283,18 +284,23 @@ Then implement your definition so that you get the following behavior:
 -}
 
 instance Arbitrary SmallNonNegInt where
-  arbitrary = undefined
-  shrink = undefined
+  arbitrary = SmallNonNegInt <$> (`mod` 1000) . abs <$> arbitrary
+  shrink (SmallNonNegInt x) = SmallNonNegInt <$> shrink x
 
 {-
 Now, use this type to define your property specifying `replicate`.
 -}
 
-prop_replicate :: (Int -> a -> [a]) -> Undefined
-prop_replicate replicate' = undefined
+prop_replicate :: (Int -> a -> [a]) -> SmallNonNegInt -> a -> Bool
+prop_replicate replicate' (SmallNonNegInt n) x =
+  length res == n -- && if n > 0 then head res == x else True -- Need `Ord a`
+  where res = (replicate' n x)
 
 replicateBug :: Int -> a -> [a]
-replicateBug = undefined
+replicateBug n = List.replicate (n-1)
+
+-- >>> quickCheck (prop_replicate (replicateBug :: Int -> Char -> [Char]))
+-- >>> quickCheck (prop_replicate (replicate :: Int -> Char -> [Char]))
 
 {-
 -- Part c
@@ -307,14 +313,18 @@ in the result is non-empty and contains only equal elements".  Also
 write a buggy version of `group` that violates both of them.
 -}
 
-prop_group_1 :: Eq a => ([a] -> [[a]]) -> Undefined
-prop_group_1 group' = undefined
+prop_group_1 :: Eq a => ([a] -> [[a]]) -> [a] -> Bool
+prop_group_1 group' xs = (concat . group' $ xs) == xs
 
-prop_group_2 :: Eq a => ([a] -> [[a]]) -> Undefined
-prop_group_2 group' = undefined
+prop_group_2 :: Eq a => ([a] -> [[a]]) -> [a] -> Property
+prop_group_2 group' xs =
+  not (null xs) ==> all ok (group' xs)
+  where ok g = not (null g) && all (== (head g)) g
 
 groupBug :: Eq a => [a] -> [[a]]
-groupBug = undefined
+groupBug []       = []
+groupBug xs@(x:_) = case span (==x) xs of
+  (g, xs') -> g : [] : g : groupBug xs'
 
 {-
 -- Part d
@@ -324,17 +334,20 @@ Write two interesting properties about
 Write two different buggy versions, one which violates each property.
 -}
 
-prop_reverse_1 :: ([a] -> [a]) -> Undefined
-prop_reverse_1 reverse' = undefined
+prop_reverse_1 :: Ord a => ([a] -> [a]) -> [a] -> Bool
+prop_reverse_1 reverse' xs =
+  (reverse' . reverse' $ xs) == xs
 
-prop_reverse_2 :: ([a] -> [a]) -> Undefined
-prop_reverse_2 reverse' = undefined
+prop_reverse_2 :: ([a] -> [a]) -> [a] -> Bool
+prop_reverse_2 reverse' xs =
+  length xs == length (reverse' xs)
 
 reverseBug_1 :: [a] -> [a]
-reverseBug_1 = undefined
+reverseBug_1 []     = []
+reverseBug_1 (_:xs) = reverse xs
 
 reverseBug_2 :: [a] -> [a]
-reverseBug_2 = undefined
+reverseBug_2 xs = reverse xs ++ reverse xs
 
 {-
 Once you've written all of these, evaluating `main` in GHCi should
