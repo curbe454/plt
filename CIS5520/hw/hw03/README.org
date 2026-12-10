@@ -1,0 +1,7 @@
+I didn't find hw03 repo on https://github.com/orgs/upenn-cis5520/repositories.
+
+So I try to convert these HTML files into literal haskell files.
+
+https://www.engineering.upenn.edu/~cis5520/current/hw/hw03/Sat.html
+https://www.engineering.upenn.edu/~cis5520/current/hw/hw03/Queue.html
+https://www.engineering.upenn.edu/~cis5520/current/hw/hw03/AVL.html
