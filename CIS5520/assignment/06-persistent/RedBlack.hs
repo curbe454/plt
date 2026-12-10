@@ -44,8 +44,11 @@ import Test.QuickCheck qualified as QC
 API preview
 -----------
 
-Our goal is to use red-black trees to implement a finite set data structure, with a similar interface to Java's [SortedSet](https://docs.oracle.com/javase/8/docs/api/java/util/SortedSet.html)
-or Haskell's [Data.Set](http://hackage.haskell.org/package/containers-0.6.4.1/docs/Data-Set.html).
+Our goal is to use red-black trees to implement a finite set data structure,
+with a similar interface to Java's
+[SortedSet](https://docs.oracle.com/javase/8/docs/api/java/util/SortedSet.html)
+or Haskell's
+[Data.Set](http://hackage.haskell.org/package/containers-0.6.4.1/docs/Data-Set.html).
 
 This module defines the following API for finite sets:
 
@@ -193,7 +196,7 @@ Now define a red-black tree that violates invariant 4.
 -}
 
 bad3 :: RBT Int
-bad3 = undefined
+bad3 = Root $ N B (N R (N R E 0 E) 1 E) 2 (N R E 3 E)
 
 {-
 Now define a red-black tree that isn't a binary search tree (i.e. the *values*
@@ -201,7 +204,7 @@ stored in the tree are not in strictly increasing order).
 -}
 
 bad4 :: RBT Int
-bad4 = undefined
+bad4 = Root $ N B (N R E 2 E) 1 (N R E 3 E)
 
 {-
 All sample trees, plus the empty tree for good measure.
@@ -282,7 +285,10 @@ isRootBlack (Root t) = color t == B
 -}
 
 consistentBlackHeight :: RBT a -> Bool
-consistentBlackHeight = undefined
+consistentBlackHeight (Root t) = aux t
+  where aux E           = True
+        aux (N _ l _ r) = blackHeight l == blackHeight r && aux l && aux r
+        -- TODO: well, I think this need a proof.
 
 {-
 4. All children of red nodes are black.
@@ -731,16 +737,18 @@ Running QuickCheck
 
 Finally, now that we have completed the implementation, we can
 verify that it works by running all of our tests.
+-}
 
-main = IO ()
+main :: IO ()
 main = do
   putStrLn "Testing: isBST_isBST'"
-  quickCheck prop_isBST_isBST'
-  putStrLn "Validity tests
+  quickCheck (prop_isBST_isBST' :: RBT Int -> Property)
+  putStrLn "Validity tests"
   checkValidity
   putStrLn "Metamorphic tests"
   checkMetamorphic
 
+{-
 Notes
 -----
 
