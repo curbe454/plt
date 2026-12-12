@@ -48,6 +48,7 @@ libraries to complete the homework assignment.
 
 > import qualified Data.List as List
 > import qualified Data.Maybe as Maybe
+> import Control.Applicative ((<|>))
 
 Finally, we import definitions for HUnit and QuickCheck.
 
@@ -166,7 +167,8 @@ module to complete this part.)
 > -- >>> countVars exampleFormula
 > -- fromList [(Var 'A',2),(Var 'B',2),(Var 'C',2)]
 > countVars :: CNF -> Map Var Int
-> countVars = undefined
+> countVars = Map.fromListWith (+) . map (\v -> (v, 1)) . varsOccurrences
+>   where varsOccurrences = concatMap (map var . lits) . clauses
 
 
 
@@ -174,7 +176,7 @@ module to complete this part.)
 > -- >>> vars exampleFormula
 > -- [Var 'A',Var 'B',Var 'C']
 > vars :: CNF -> [Var]
-> vars = undefined
+> vars = map fst . Map.toList . countVars
 
 Here are the unit tests that correspond to the doctests above. Make sure that
 these tests pass before continuing to the next step.
@@ -208,23 +210,23 @@ You should use the functions in the [QuickCheck library]
 to define these generators.
 
 > -- | Generate a random variable (limited to the first `n` variables).
-> genVar      :: Int -> Gen Var
-> genVar    n | n < 1 = error "Must supply a positive number to genVar"
-> genVar n = undefined
+> genVar :: Int -> Gen Var
+> genVar n | n < 1     = error "Must supply a positive number to genVar"
+>          | otherwise = elements (take n allVars)
 
 > -- | Generate a random literal chosen from at most `n` distinct variables.
-> genLit      :: Int -> Gen Lit
-> genLit n = undefined
+> genLit :: Int -> Gen Lit
+> genLit n = Lit <$> arbitrary <*> genVar n
 
 > -- | Generate a random Clause with at most `n` distinct variables.
 > -- The clause may be of any length
-> genClause   :: Int -> Gen Clause
-> genClause n = undefined
+> genClause :: Int -> Gen Clause
+> genClause n = Disj <$> listOf (genLit n)
 
 > -- | Generate a random CNF with at most `n` distinct variables.
 > -- The formula may be of any length
-> genCNF      :: Int -> Gen CNF
-> genCNF n = undefined
+> genCNF :: Int -> Gen CNF
+> genCNF n = Conj <$> listOf (genClause n)
 
 Of course, we should test these generators. Here are two unit tests
 that we can use to make sure that we don't generate formulae with
@@ -370,7 +372,12 @@ satisfying valuations to the list below.)
 > testSatisfies = "satisfies" ~:  TestList
 >      [ "exampleFormula" ~:
 >          assertBool "" (exampleValuation `satisfies` exampleFormula)
->      , "another example" ~: assertBool "" (error "ADD your own test case here") ]
+>      , "emptyFormula" ~:
+>          assertBool "" (emptyValuation `satisfies` validFormula)
+>      , "unsatFormula" ~:
+>          assertBool "" $ not (exampleValuation `satisfies` unSatFormula)
+>      , "anotherUnsatFormula" ~:
+>          assertBool "" $ not (exampleValuation `satisfies` anotherUnsatFormula) ]
 
 > ---------------------------------------------------------------------------
 
@@ -386,7 +393,9 @@ So, the first step is to implement the `makeValuations` function that
 constructs *all* valuations that assign values to a given list of variables.
 
 > makeValuations :: [Var] -> [Valuation]
-> makeValuations = undefined
+> makeValuations =
+>   foldr (\v z -> map (extend v True) z ++ map (extend v False) z) [emptyValuation]
+>   -- or use deffrence list to append list
 
 To test your implementation, QuickCheck the following property stating
 that `makeValuations` is correct, in the sense that it has the right
@@ -435,7 +444,7 @@ of all valuations return the first one that satisfies the given formula.
 This is an expensive solver, especially if the formula contains many variables.
 
 > sat0 :: Solver
-> sat0 = undefined
+> sat0 p = List.find (`satisfies` p) . makeValuations . vars $ p
 
 To check that it works, QuickCheck the property `prop_satResultSound sat0`,
 stating that a successful result returned by a `sat0` is always a
@@ -481,7 +490,17 @@ the formula unchanged.
 Please implement the `instantiate` function:
 
 > instantiate :: CNF -> Var -> Bool -> CNF
-> instantiate = undefined
+> instantiate p v b = Conj . f . clauses $ p
+>   where f = Maybe.fromMaybe [Disj []] . foldrOrStop insertIC []
+>         insertIC c z = case instantiateC c of
+>                          Nothing        -> z          -- `Nothing :: Maybe Clause` replies a true clause,
+>                          Just (Disj []) -> Nothing    -- `Nothing :: Maybe [Clause]` replies a false CNF.
+>                          clause         -> liftA2 (:) clause z
+>         instantiateC c = Disj <$> foldrOrStop insertIL [] (lits c)
+>         insertIL l z | Lit b v == l = Nothing
+>                      | var l == v   = z
+>                      | otherwise    = liftA2 (:) (Just l) z
+>         foldrOrStop g z1 = foldr g (Just z1)
 
 Informally, the correctness property for `instantiate` is that, if `s`
 is a formula and `v` a variable, `s` should be satisfiable iff either
@@ -491,7 +510,10 @@ QuickCheck property. Use QuickCheck (in GHCi) to test whether your
 implementation of `instantiate` has this property.
 
 > prop_instantiate :: CNF -> Var -> Bool
-> prop_instantiate = undefined
+> prop_instantiate s v = case sat0 s of
+>   Just sol -> any (sol `satisfies`) instances
+>   Nothing  -> all (\i -> sat0 i == Nothing) instances
+>   where instances = map (instantiate s v) [True,False]
 
 Now use `instantiate` to write a sat solver that, at each step, chooses a
 variable and recursively tries instantiating it with both `True` and `False`.
@@ -525,8 +547,12 @@ one valuation and can cut off the search at that point.
 
 >
 > sat1 :: Solver
-> sat1 = sat where
->   sat = undefined
+> sat1 p = sat emptyValuation uninstansitaedVars p where
+>   uninstansitaedVars = vars p
+>   sat s [] p'     = if s `satisfies` p' then Just s else Nothing
+>   sat s (v:vs) p' = if s `satisfies` p' then Just s
+>                     else sat (extend v True s) vs (instantiate p' v True) <|>
+>                          sat (extend v False s) vs (instantiate p' v False)
 
 To check that it works, QuickCheck the property
 `prop_satResultSound sat1`, `prop_satResult sat1`, plus this one
