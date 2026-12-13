@@ -16,6 +16,7 @@ without importing it.
 > import qualified Data.Foldable
 >
 > import Data.List (uncons)
+> import Data.Maybe
 
 In this problem, you will implement a purely functional *queue* data structure.
 Queues store an unbounded sequence of elements and provide access to them in
@@ -84,7 +85,22 @@ the end of the file will automatically all of your properties on your
 implementation.
 
 
-
+> prop_enq_deq :: Q Int -> Int -> Bool
+> prop_enq_deq q x = toList q == (toList . snd . fromJust . deq . enq q $ x)
+>
+> prop_peek :: Q Int -> Int -> Bool
+> prop_peek q x = x == (fromJust . peek $ enq q x)
+>
+> prop_fromList_toList :: [Int] -> Bool
+> prop_fromList_toList l = l == (toList . fromList $ l)
+>
+> prop_lengthQ_length :: Q Int -> Bool
+> prop_lengthQ_length q = lengthQ q == (length . toList $ q)
+>
+> prop_lifo1 :: Q Int -> Int -> Int -> Bool
+> prop_lifo1 q x y =
+>   y == (fst . dequed . snd . dequed . enq (enq q x) $ y)
+>   where dequed = fromJust . deq
 
 
 > -- 2 - Queue Representation and Validity
@@ -141,13 +157,19 @@ in order, that do not satisfy the invariant.
 
 > -- three good queues containing the sequence 'a', 'b', 'c' and 'd', in order
 > good4 :: [ Q Char ]
-> good4 = undefined
+> good4 = [ Q {nfront = 2, front = "ab", nback = 2, back = "dc"}
+>         , Q {nfront = 3, front = "abc", nback = 1, back = "d"}
+>         , Q {nfront = 4, front = "abcd", nback = 0, back = ""}
+>         ]
 
 > -- >>> all prop_valid good4
 
 > -- three bad queues containing the sequence 'a', 'b', 'c' and 'd', in order
 > bad4 :: [ Q Char ]
-> bad4 = undefined
+> bad4 = [ Q {nfront = 0, front = "", nback = 4, back = "abcd"}
+>        , Q {nfront = 2, front = "ab", nback = 3, back = "dc"}
+>        , Q {nfront = 1, front = "ab", nback = 2, back = "dc"}
+>        ]
 
 > -- >>> not (any prop_valid bad4)
 
@@ -169,11 +191,13 @@ that ensure that this is the case.
 
 > -- | deq produces a valid queue, when given a valid queue
 > prop_deq_valid :: Q Int -> Property
-> prop_deq_valid = undefined
+> prop_deq_valid q =
+>   isJust dequed ==> prop_valid (snd . fromJust $ dequed)
+>   where dequed = deq q
 
 > -- | from list produces a valid queue
 > prop_fromList_valid :: [Int] -> Bool
-> prop_fromList_valid = undefined
+> prop_fromList_valid = prop_valid . fromList
 
 
 
@@ -235,9 +259,26 @@ the input, it violates the representation invariant.
 >    arbitrary :: Arbitrary a => QC.Gen (Q a)
 >    arbitrary = QC.sized gen where
 >       gen :: Int -> QC.Gen (Q a)
->       gen = undefined
+>       gen n = do
+>         nfront <- QC.chooseInt (0, n)
+>         front  <- QC.vectorOf nfront arbitrary
+>         nback  <- QC.chooseInt (0, nfront)
+>         back   <- QC.vectorOf nback arbitrary
+>         return Q {nfront, front, nback, back}
 >    shrink :: Arbitrary a => Q a -> [Q a]
->    shrink = undefined
+>    shrink (Q nf ft@(_:fs) nb bk@(_:bs))
+>      | nf == nb  = other
+>      | otherwise = Q {nfront = nf - 1, front = fs, nback = nb, back = bk} : other
+>      where other =
+>              [ Q {nfront = nf    , front = ft, nback = nb - 1, back = bs}
+>              , Q {nfront = nf - 1, front = fs, nback = nb - 1, back = bs}
+>              , Q {nfront = nf    , front = ft, nback = 0     , back = []}
+>              ]
+>    shrink (Q {nfront, front, nback})
+>      | nfront == 0 = []
+>      | nback  == 0 = [emp]
+>      | otherwise   = Q {nfront, front, nback = 0, back = []} : [emp]
+>      where emp = Q {nfront = 0, front = [], nback = 0, back = []}
 
 At this point make sure that you run QuickCheck on your definitions
 of `arbitrary` and `shrink` to make sure that you produce valid
@@ -271,42 +312,48 @@ defined in this file. (See the end of the file for the definition of `main`.)
 
 > -- | queue with no elements
 > empty    :: Q a
-> empty = undefined
+> empty = Q {nfront = 0, front = [], nback = 0, back = []}
 
 > -- | number of elements in the queue
 > lengthQ  :: Q a -> Int
-> lengthQ = undefined
+> lengthQ (Q {nfront, nback}) = nfront + nback
 
 > -- | access the first element in the queue (if there is one)
 > peek     :: Q a -> Maybe a
-> peek = undefined
+> peek (Q {front}) = fst <$> uncons front
 
 > -- | make a queue from a list
 > fromList :: [a] -> Q a
-> fromList = undefined
+> fromList l = Q {nfront = length l, front = l, nback = 0, back = []}
 
 > -- | access all of the elements in the queue
 > toList   :: Q a -> [a]
-> toList = undefined
-
-
+> toList (Q {front, back}) = front ++ reverse back
 
 > -- | add element to back of the queue
 > enq      :: Q a -> a -> Q a
-> enq = undefined
+> enq (Q {nfront, front, nback, back}) x =
+>   if nfront > nback
+>   then Q {nfront, front, nback = nback + 1, back = x:back}
+>   else Q {nfront = nfront + nback, front = front ++ reverse back, nback = 1, back = [x]}
 
 > -- | remove element from front of queue and return it along with shorter queue
 > deq      :: Q a -> Maybe (a, Q a)
-> deq = undefined
+> deq (Q {front = []}) = Nothing
+> deq (Q {nfront, front = (f:fs), nback, back}) =
+>   if nfront > nback
+>   then Just (f, Q {nfront = nfront - 1, front = fs, nback, back})
+>   else Just (f, Q {nfront = nfront - 1 + nback, front = fs ++ reverse back, nback = 0, back = []})
 
 
 
 > -- Benchmarks: Try out Queue Performance
 
-At this point, if your queue is correct you should be able to observe that it runs with
-the appropriate running time.
+At this point, if your queue is correct you should be able to observe that it
+runs with the appropriate running time.
 
-For example, constructing a queue using a sequence of `enq` operations should take time proportional to the number of `enq`s.
+For example, constructing a queue using a sequence of `enq` operations should
+take time proportional to the number of `enq`s.
 
 > bench1_Q :: Int -> Int
 > bench1_Q m = last (toList q) where
@@ -323,7 +370,8 @@ For example, constructing a queue using a sequence of `enq` operations should ta
         100000
         (0.18 secs, 122,987,056 bytes)
 
-However, to use a list as a queue, we can `deq` efficiently, but we need to `enq` using (++).
+However, to use a list as a queue, we can `deq` efficiently, but we need to
+`enq` using (++).
 
 > deqList :: [a] -> Maybe (a,[a])
 > deqList (x:xs) = Just (x,xs)
