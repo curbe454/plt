@@ -78,6 +78,17 @@ the balance factor must be between -1 and 1.
 > balanceFactor :: AVL e -> Int
 > balanceFactor E = 0
 > balanceFactor (N _ l _ r) = height l - height r
+>
+
+> unbalanceRight :: AVL e -> Bool
+> unbalanceRight t = balanceFactor t < -1
+> unbalanceLeft  :: AVL e -> Bool
+> unbalanceLeft t  = balanceFactor t > 1
+
+> leanRight :: AVL e -> Bool
+> leanRight t = balanceFactor t < 0
+> leanLeft  :: AVL e -> Bool
+> leanLeft t  = balanceFactor t > 0
 
 As the definitions above imply, `AVL` trees must satisfy specific invariants
 that ensure that the tree is balanced. In this problem, you'll need to define
@@ -87,17 +98,24 @@ Of course, `AVL` trees must be binary search trees.
 
 > -- | The tree is a binary search tree
 > isBST :: Ord a => AVL a -> Bool
-> isBST = undefined
+> isBST (N _ l@(N _ _ lv _) v E) = lv <= v && isBST l
+> isBST (N _ E v r@(N _ _ rv _)) = v <= rv && isBST r
+> isBST (N _ l@(N _ _ lv _) v r@(N _ _ rv _)) =
+>   lv <= v && v <= rv && isBST l && isBST r
+> isBST _ = True
 
 And they must satisfy the AVL invariants about height and balance.
 
 > -- | The height stored at each node is correctly calculated.
 > heightInvariant :: AVL a -> Bool
-> heightInvariant = undefined
+> heightInvariant E           = True
+> heightInvariant (N h l _ r) =
+>   h - 1 == max (height l) (height r)
+>   && heightInvariant l && heightInvariant r
 
 > -- | The balance factor at each node is between -1 and +1.
 > balanceInvariant :: AVL a -> Bool
-> balanceInvariant = undefined
+> balanceInvariant t = abs (balanceFactor t) <= 1
 
 We can put these invariants together with a validity function:
 
@@ -121,9 +139,18 @@ those operations yet.
 
 > instance (Ord a, Arbitrary a) => Arbitrary (AVL a) where
 >     arbitrary :: Gen (AVL a)
->     arbitrary = undefined
+>     arbitrary = fromList <$> (arbitrary :: Gen [a])
 >     shrink :: AVL a -> [AVL a]
->     shrink = undefined
+>     shrink E = []
+>     shrink t@(N _ l v r) =
+>       delete v t
+>       : foldr insert empty l
+>       : foldr insert empty r
+>       : empty
+>       : []
+
+> fromList :: Ord a => [a] -> AVL a
+> fromList = foldr insert avlEmpty
 
 We can also define validity properties for the other operations.
 
@@ -151,6 +178,27 @@ for `AVL` trees.
 > -- QuickCheck properties for `empty`, `insert`, `delete`, and
 > -- `member`.
 
+> prop_InsertValid :: A -> AVL A -> Property
+> prop_InsertValid x t = prop_Valid $ insert x t
+>
+> prop_Empty :: Int -> Property
+> prop_Empty x =
+>   counterexample "empty /= insert x empty" (empty /= insert x empty) .&&.
+>   counterexample "empty == delete x empty" (empty == delete x empty) .&&.
+>   counterexample "elements (empty :: AVL Int) == []" (elements (empty :: AVL Int) == []) .&&.
+>   counterexample "member x empty == False" (member x empty == False)
+>
+> prop_InsertMember :: Int -> AVL Int -> Bool
+> prop_InsertMember x t =
+>   x `member` insert x t
+>
+> prop_InsertDelete :: Int -> AVL Int -> Property
+> prop_InsertDelete x t =
+>   not (x `member` t) ==> t == delete x (insert x t)
+>
+> prop_Member :: AVL Int -> Bool
+> prop_Member t = all (`member` t) (elements t)
+
 
 
 > -- 3
@@ -163,11 +211,15 @@ elements in the tree.
 
 > -- | An empty AVL tree
 > avlEmpty :: AVL e
-> avlEmpty = undefined
+> avlEmpty = E
 
 > -- | Determine whether an element is contained within the tree
 > avlMember :: Ord e => e -> AVL e -> Bool
-> avlMember = undefined
+> avlMember _ E = False
+> avlMember x (N _ l v r)
+>   | x < v = avlMember x l
+>   | x > v = avlMember x r
+>   | otherwise = True
 
 > -- 4
 
@@ -178,24 +230,27 @@ Build a few particular trees that you can use as test cases
 later---some that obey all of the AVL invariants...
 
 > good1 :: AVL Int
-> good1 = undefined
+> good1 = N 2 (N 1 E 1 E) 2 (N 1 E 3 E)
 
 > good2 :: AVL Int
-> good2 = undefined
+> good2 = N 2 (N 1 E 1 E) 2 E
 
 > good3 :: AVL Int
-> good3 = undefined
+> good3 = N 3
+>   (N 2 E 1 (N 1 E 2 E))
+>   3
+>   (N 1 E 4 E)
 
 ... and some others that do not...
 
 > bad1 :: AVL Int
-> bad1 = undefined
+> bad1 = N 3 (N 2 (N 1 E 0 E) 1 E) 2 E
 
 > bad2 :: AVL Int
-> bad2 = undefined
+> bad2 = N 2 (N 1 E 9 E) 0 (N 1 E 9 E)
 
 > bad3 :: AVL Int
-> bad3 = undefined
+> bad3 = N 9 E 0 E
 
 Make sure that you do NOT change the names or type annotations for these
 trees. Your test cases should all have the same type, just some should
@@ -207,7 +262,7 @@ Now write a testing function that makes sure that the good trees are valid AVL t
 and the bad trees fail at least one property.
 
 > testProps :: IO ()
-> testProps = undefined
+> testProps = sequence_ $ map (quickCheck . uncurry counterexample . fmap valid) trees
 
 > -- 5
 
@@ -241,10 +296,44 @@ function below.
 > node :: AVL e -> e -> AVL e -> AVL e
 > node l x r = N h l x r where
 >   h = max (height l) (height r) + 1
->
+
+
+        b            a
+       /\           /\
+      a      ->       b
+     /\              /\
+
+  unbalanceLeft + leanLeft l
+
+
+      a              b
+     /\             /\
+       c    ->     a  c
+      /\          /\ /\
+     b
+    /\
+
+  unbalanceRight + not (leanRight r)
+
 > -- | Rotate an AVL tree
 > rebalance :: (Ord e) => AVL e -> AVL e
-> rebalance = undefined
+> rebalance E = E
+> rebalance t@(N _ l v r)
+>   | unbalanceRight t && leanRight r       = rotateLeft (rebalance r)
+>   | unbalanceLeft  t && leanLeft l        = rotateRight (rebalance l)
+>   | unbalanceRight t && not (leanRight r) = rotateRightLeft r
+>   | unbalanceLeft  t && not (leanLeft l)  = rotateLeftRight l
+>   | otherwise = t
+>   where rotateLeft (N _ rl rv rr) = node (node l v rl) rv rr
+>         rotateLeft _              = error "rotateLeft"
+>         rotateRight (N _ ll lv lr) = node ll lv (node lr v r)
+>         rotateRight _              = error "rotateRight"
+>         rotateRightLeft (N _ (N _ rll rlv rlr) rv rr) =
+>           node (node l v rll) rlv (node rlr rv rr)
+>         rotateRightLeft _ = error "rotateRightLeft"
+>         rotateLeftRight (N _ ll lv (N _ lrl lrv lrr)) =
+>           node (node ll lv lrl) lrv (node lrr v r)
+>         rotateLeftRight _ = error "ratateLeftRight"
 
 >  -- 6
 
@@ -258,8 +347,14 @@ You should use QuickCheck to verify your implementation of
 the resulting tree is an AVL tree.
 
 > -- | Insert a new element into a tree, returning a new tree
+> -- >>> avlInsert 1 $ N 2 E 0 (N 1 E 3 E)
+> -- N 1 (N 1 E 0 E) 1 (N 1 E 3 E)
 > avlInsert :: (Ord e) => e -> AVL e -> AVL e
-> avlInsert = undefined
+> avlInsert x E = N 1 E x E
+> avlInsert x t@(N _ l v r)
+>   | x < v     = rebalance $ node (rebalance $ avlInsert x l) v r
+>   | x > v     = rebalance $ node l v (rebalance $ avlInsert x r)
+>   | otherwise = t
 
 > -- 7
 
@@ -273,7 +368,24 @@ correctly and preserves the AVL tree properties.
 
 > -- | Delete the provided element from the tree
 > avlDelete :: Ord e => e -> AVL e -> AVL e
-> avlDelete = undefined
+> avlDelete _ E = E
+> avlDelete x (N _ l v r)
+>   | x < v  = rebalance $ node (rebalance $ avlDelete x l) v r
+>   | x > v  = rebalance $ node l v (rebalance $ avlDelete x r)
+>   | otherwise = avlMerge l r
+>
+>
+> avlMerge :: Ord e => AVL e -> AVL e -> AVL e
+> avlMerge a E = a
+> avlMerge E b = b
+> avlMerge a b =
+>   let (m, b') = popMin b
+>   in rebalance $ node a m b'
+>   where popMin E           = error "popMin"
+>         popMin (N _ E v r) = (v, r)
+>         popMin (N _ l v r) =
+>           let (m, l') = popMin l
+>           in (m, rebalance $ node l' v r)
 
 
 
