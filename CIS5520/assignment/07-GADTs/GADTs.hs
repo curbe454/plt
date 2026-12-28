@@ -51,7 +51,7 @@ oe2 = OIf (OIsZero (OAdd (OInt 3) (OInt (-3)))) (OInt 3) (OInt 4)
 
 -- Make an expression for "if true then false else true"
 oe3 :: OExp
-oe3 = undefined
+oe3 = OIf (OBool True) (OBool False) (OBool True)
 
 {-
 And here is an evaluator for these expressions. Note that the result type of
@@ -68,9 +68,13 @@ oevaluate = go
         (Just (Left i1), Just (Left i2)) -> Just (Left (i1 + i2))
         _ -> Nothing
     go (OIsZero e1) =
-      undefined
+      case go e1 of
+        (Just (Left n)) -> Just (Right (n == 0))
+        _ -> Nothing
     go (OIf e1 e2 e3) =
-      undefined
+      case go e1 of
+        (Just (Right b)) -> if b then go e2 else go e3
+        _ -> Nothing
 
 {-
 Ugh. That Maybe/Either combination is awkward.
@@ -79,6 +83,8 @@ Ugh. That Maybe/Either combination is awkward.
 -- >>> oevaluate oe1
 
 -- >>> oevaluate oe2
+
+-- >>> oevaluate oe3
 
 {-
 Plus, this language admits some strange terms:
@@ -100,7 +106,7 @@ bad_oe2 = OIf (OInt 1) (OBool True) (OInt 3)
 A Typed Expression Evaluator
 ----------------------------
 
-Let's revise our data structure so that it cannot represent terms sucha as `bad_oe1`.
+Let's revise our data structure so that it cannot represent terms such as `bad_oe1`.
 
 As a first step, we rewrite the definition of the expression
 datatype in so-called "GADT syntax".
@@ -179,10 +185,9 @@ evaluate = go
     go (GInt i) = i
     go (GBool b) = b
     go (GAdd e1 e2) = go e1 + go e2
-    go (GIsZero e1) =
-      undefined
+    go (GIsZero e1) = go e1 == 0
     go (GIf e1 e2 e3) =
-      undefined
+      if go e1 then go e2 else go e3
 
 {-
 Not only that, our evaluator is more efficient [1] because it does not need to
@@ -307,7 +312,9 @@ functions. For example, `foldr` works for both empty and nonempty lists.
 -}
 
 foldr' :: (a -> b -> b) -> b -> List f a -> b
-foldr' = undefined
+foldr' f z l = case l of
+  Nil        -> z
+  (Cons h t) -> h `f` foldr' f z t
 
 {-
 But the `foldr1` variant (which assumes that the list is nonempty and
@@ -316,7 +323,9 @@ nonempty.
 -}
 
 foldr1' :: (a -> a -> a) -> List NonEmpty a -> a
-foldr1' = undefined
+foldr1' f (Cons h t) = case t of
+  Nil        -> h
+  (Cons _ _) -> h `f` foldr1' f t
 
 {-
 The type of `map` becomes stronger in an interesting way: It says that
@@ -327,7 +336,8 @@ type check. (Though, sadly, it would still type check if we had two
 -}
 
 map' :: (a -> b) -> List f a -> List f b
-map' = undefined
+map' _ Nil         = Nil
+map' f (Cons x xs) = Cons (f x) (map' f xs)
 
 {-
 For `filter`, we don't know whether the output list will be empty or
@@ -336,6 +346,8 @@ fail for all elements.)  So this type doesn't work:
 -}
 
 -- filter' :: (a -> Bool) -> List f a -> List f a
+-- filter' _ Nil = Nil
+-- filter' p (Cons h t) = if p h then Cons h (filter' p t) else filter' p t
 
 {-
 (Try to implement the filter function and see where you get stuck!)
@@ -364,7 +376,9 @@ use pattern matching.  For example:
 -}
 
 isNonempty :: OldList a -> Maybe (List NonEmpty a)
-isNonempty = undefined
+isNonempty (OL Nil)          = Nothing
+isNonempty (OL l@(Cons _ _)) = Just l
+-- The `@(Cons _ _)` is needed for type checking.
 
 {-
 Now we can use `OldList` as the result of `filter'`, with a bit of
@@ -372,7 +386,12 @@ additional pattern matching.
 -}
 
 filter' :: (a -> Bool) -> List f a -> OldList a
-filter' = undefined
+filter' _ Nil = OL Nil
+filter' p (Cons h t)
+  | p h = case filter' p t of
+            (OL Nil)           -> OL (Cons h Nil)
+            (OL t'@(Cons _ _)) -> OL (Cons h t')
+  | otherwise = filter' p t
 
 -- >>> filter' (== 2) (Cons 1 (Cons 2 (Cons 3 Nil)))
 -- OL (Cons 2 Nil)
