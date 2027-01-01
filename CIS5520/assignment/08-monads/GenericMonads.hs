@@ -78,29 +78,46 @@ the mapped function can return its value in some monad m.
 
 -- (b)
 
+-- >>> foldM (flip replicate) 'm' [1..3]
+-- "mmmmmm"
 foldM :: (Monad m) => (a -> b -> m a) -> a -> [b] -> m a
-foldM = error "foldM: unimplemented"
+foldM _ z []     = return z
+foldM f z (x:xs) = do
+  z' <- z `f` x
+  foldM f z' xs
 
 -- (c)
 
+-- >>> sequence [Just 1, Just 2]
+-- Just [1,2]
 sequence :: (Monad m) => [m a] -> m [a]
-sequence = error "sequence: unimplemented"
+sequence = foldr (\ma z -> ma >>= (\a -> z >>= \l -> return (a:l))) (return [])
+
+-- >>> sequence' [Just 1, Just 2]
+-- Just [1,2]
+sequence' :: (Monad m) => [m a] -> m [a]
+sequence' mas = reverse <$> foldM (\as ma -> ma >>= \a -> return (a:as)) [] mas
 
 -- (d) This one is the Kleisli "fish operator"
 --
 
+-- >>> (>=>) reverse (\x -> return (x,x)) [1..3]
 (>=>) :: (Monad m) => (a -> m b) -> (b -> m c) -> a -> m c
-(>=>) = error ">=>: unimplemented"
+(>=>) f g x = return x >>= f >>= g
 
 -- (e)
 
 join :: (Monad m) => m (m a) -> m a
-join = error "join: unimplemented"
+join mma = do
+  ma <- mma
+  a  <- ma
+  return a
 
 -- (f) Define the 'liftM' function
 
 liftM :: (Monad m) => (a -> b) -> m a -> m b
-liftM = error "liftM: unimplemented"
+-- liftM = fmap
+liftM f = (=<<) (\a -> return $ f a)
 
 -- Thought question: Is the type of `liftM` similar to that of another
 -- function we've discussed recently?
@@ -108,7 +125,12 @@ liftM = error "liftM: unimplemented"
 -- (g) And its two-argument version ...
 
 liftM2 :: (Monad m) => (a -> b -> r) -> m a -> m b -> m r
-liftM2 = error "liftM2: unimplemented"
+-- liftM2 = liftA2
+-- liftM2 f ma mb = f <$> ma <*> mb
+liftM2 f ma mb = do
+  a <- ma
+  b <- mb
+  return $ f a b
 
 {-
 -------------------------------------------------------------------------
@@ -129,23 +151,32 @@ has the same behavior on `List` and `Maybe` as the monadic versions above.
 -- NOTE: you will not be able to define all of these, but be sure to test the
 -- ones that you do
 
+-- >>> mapA (\x -> [x]) [1..3]
+-- [[1,2,3]]
 mapA :: (Applicative f) => (a -> f b) -> [a] -> f [b]
-mapA = undefined
+mapA f = foldr (\x z -> pure (:) <*> f x <*> z) (pure [])
 
 foldA :: forall f a b. (Applicative f) => (a -> b -> f a) -> a -> [b] -> f a
-foldA = undefined
+foldA f a xs = undefined
+-- -- I think this is impossible
+-- foldA f z []     = pure z
+-- foldA f z (x:xs) = z `f` x ...
+-- -- Getting data of type `::a`, `::b`, `::f a`, using the first argument `f`,
+-- -- there are `::f (f a)`, `::f (f (f a))`...
 
+-- >>> GenericMonads.sequenceA $ map Just [1..3]
+-- Just [1,2,3]
 sequenceA :: (Applicative f) => [f a] -> f [a]
-sequenceA = undefined
+sequenceA = foldr (\x z -> pure (:) <*> x <*> z) (pure [])
 
 kleisliA :: (Applicative f) => (a -> f b) -> (b -> f c) -> a -> f c
-kleisliA = undefined
+kleisliA = error "Impossible: this rely on `bind`"
 
 joinA :: (Applicative f) => f (f a) -> f a
-joinA = undefined
+joinA = error "Impossible: this is rely on `bind`"
 
 liftA :: (Applicative f) => (a -> b) -> f a -> f b
-liftA f x = undefined
+liftA = fmap
 
 liftA2 :: (Applicative f) => (a -> b -> r) -> f a -> f b -> f r
-liftA2 f x y = undefined
+liftA2 f x y = liftA f x <*> y
