@@ -28,7 +28,15 @@ in the tree.
 -}
 
 zipTree :: Tree a -> Tree b -> Tree (a, b)
-zipTree = undefined
+zipTree ta tb = case (ta, tb) of
+  (Leaf a, Leaf b)             -> Leaf (a, b)
+  (Branch al ar, Branch bl br) -> Branch (zipTree al bl) (zipTree ar br)
+  -- _ -> error "zipTree: shape not match"
+  (Leaf a, _tb)                -> mapTree (a,) tb
+  (_ta, Leaf b)                -> mapTree (,b) ta
+  where mapTree f t = case t of
+          (Leaf x)     -> Leaf (f x)
+          (Branch l r) -> Branch (mapTree f l) (mapTree f r)
 
 {-
         o                     o                      o
@@ -63,7 +71,10 @@ Let's rewrite it so that the partiality is explicit in the type.
 -}
 
 zipTree1 :: Tree a -> Tree b -> Maybe (Tree (a, b))
-zipTree1 = undefined
+zipTree1 ta tb = case (ta, tb) of
+  (Leaf a, Leaf b)             -> Just $ Leaf (a, b)
+  (Branch al ar, Branch bl br) -> Branch <$> zipTree1 al bl <*> zipTree1 ar br
+  _                            -> Nothing
 
 {-
 This function is going to be our inspiration for the following development.
@@ -384,7 +395,9 @@ zipTree5 = go
   where
     go (Leaf a) (Leaf b) = return (Leaf (a, b))
     go (Branch l r) (Branch l' r') = do
-      undefined
+      zl <- zipTree5 l l'
+      zr <- zipTree5 r r'
+      return $ Branch zl zr
     go _ _ = Nothing
 
 -- >>> testZip zipTree5
@@ -540,13 +553,18 @@ right. )
 -}
 
 fmapMonad :: (Monad m) => (a -> b) -> m a -> m b
-fmapMonad = undefined
+fmapMonad f ma =
+  ma >>= \a ->
+  return $ f a
 
 pureMonad :: (Monad m) => a -> m a
-pureMonad = undefined
+pureMonad = return
 
 zapMonad :: (Monad m) => m (a -> b) -> m a -> m b
-zapMonad = undefined
+zapMonad mf ma = do
+  f <- mf
+  a <- ma
+  return $ f a
 
 {-
 Note that `fmapMonad` is called `liftM` and `zapMonad` is called `ap` in the
@@ -589,7 +607,8 @@ should *not* be recursive.
 -- [(1,5),(1,6),(1,7),(2,5),(2,6),(2,7),(3,5),(3,6),(3,7)]
 
 pairs0 :: [a] -> [b] -> [(a, b)]
-pairs0 xs ys = undefined
+-- pairs0 xs ys = [(x,y) | x <- xs, y <- ys]
+pairs0 xs ys = concatMap (\x -> map (x,) ys) xs
 
 testPairs :: ([Int] -> [Int] -> [(Int, Int)]) -> Bool
 testPairs ps =
@@ -716,7 +735,7 @@ Rewrite `pairs` using `>>=` and return
 -- >>> pairs2 [1,2,3] [5,6,7]
 -- [(1,5),(1,6),(1,7),(2,5),(2,6),(2,7),(3,5),(3,6),(3,7)]
 pairs2 :: [a] -> [b] -> [(a, b)]
-pairs2 xs ys = undefined
+pairs2 xs ys = (\x -> map (x,) ys) =<< xs
 
 {-
 Rewrite again using do notation
@@ -725,7 +744,16 @@ Rewrite again using do notation
 -- >>> pairs3 [1,2,3] [5,6,7]
 -- [(1,5),(1,6),(1,7),(2,5),(2,6),(2,7),(3,5),(3,6),(3,7)]
 pairs3 :: [a] -> [b] -> [(a, b)]
-pairs3 xs ys = undefined
+pairs3 xs ys = do
+  x <- xs
+  map (x,) ys
+
+pairs3' :: [a] -> [b] -> [(a, b)]
+pairs3' xs ys = do
+  x <- xs
+  y <- ys
+  return (x, y)
+-- [(x, y) | x <- xs, y <- ys]
 
 {-
 Make sure that it still works.
@@ -855,7 +883,7 @@ Other examples
 
 -- >>> map' (+1) [1,2,3]
 map' :: (a -> b) -> [a] -> [b]
-map' f xs = undefined
+map' f xs = [f x | x <- xs]
 
 {-
 \* Create a list of all pairs where the first component is from the first list,
@@ -865,24 +893,33 @@ map' f xs = undefined
 
 -- >>> firstLess [1,2,3] [1,2,3]
 firstLess :: (Ord a) => [a] -> [a] -> [(a, a)]
-firstLess = undefined
+firstLess xs ys = [(x, y) | x <- xs, y <- ys, x < y]
 
 {-
 Now rewrite `map'` and `firstLess` using do notation (don't forget `guard` above)
 -}
 
 map1 :: (a -> b) -> [a] -> [b]
-map1 = undefined
+map1 f xs = do
+  x <- xs
+  return $ f x
 
 firstLess1 :: (Ord a) => [a] -> [a] -> [(a, a)]
-firstLess1 xs ys = undefined
+firstLess1 xs ys = do
+  x <- xs
+  y <- ys
+  guard (x < y)
+  return (x, y)
 
 {-
 \* Rewrite `filter`, using a guarded list comprehension.
 -}
 
 filter' :: (a -> Bool) -> [a] -> [a]
-filter' f xs = undefined
+filter' f xs = do
+  x <- xs
+  guard (f x)
+  return x
 
 {-
 The List Applicative
@@ -907,7 +944,8 @@ at the definition above to see what could makes sense.
 
 -- >>> pairs6 [1,2,3] [1,2,3]
 pairs6 :: [a] -> [b] -> [(a, b)]
-pairs6 xs ys = undefined
+-- pairs6 xs ys = (,) <$> xs <*> ys
+pairs6 xs ys = liftA2 (,) xs ys
 
 {-
 Once you get `pairs6`, try inlining the definitions of `pure` and `<*>` to see
