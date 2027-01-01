@@ -92,6 +92,9 @@ foldM f z (x:xs) = do
 -- Just [1,2]
 sequence :: (Monad m) => [m a] -> m [a]
 sequence = foldr (\ma z -> ma >>= (\a -> z >>= \l -> return (a:l))) (return [])
+-- ANSWER:
+-- foldr k (return [])
+--   where k ma z = do { a <- ma; l <- z; return (a:l) }
 
 -- >>> sequence' [Just 1, Just 2]
 -- Just [1,2]
@@ -168,6 +171,7 @@ foldA f a xs = undefined
 -- Just [1,2,3]
 sequenceA :: (Applicative f) => [f a] -> f [a]
 sequenceA = foldr (\x z -> pure (:) <*> x <*> z) (pure [])
+-- ANSWER: sequenceA = foldr (liftA2 (:)) (pure [])
 
 kleisliA :: (Applicative f) => (a -> f b) -> (b -> f c) -> a -> f c
 kleisliA = error "Impossible: this rely on `bind`"
