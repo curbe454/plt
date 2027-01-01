@@ -46,7 +46,12 @@ according to the examples below.
 -- Nothing
 
 parseWeather :: Map String String -> Maybe Weather
-parseWeather = undefined
+parseWeather s = do
+  dayNumber <- lookupAsInt "day" s
+  maxTemp   <- lookupAsInt "maxTemp" s
+  minTemp   <- lookupAsInt "minTemp" s
+  return Weather { dayNumber, maxTemp, minTemp }
+  where lookupAsInt k m = Map.lookup k m >>= (Text.readMaybe :: String -> Maybe Int)
 
 {-
 Part 2
@@ -68,7 +73,7 @@ One can be defined using `(>>=)` from the `Maybe` monad, and one cannot. Which i
 -- >>> firstJust Nothing Nothing
 -- Nothing
 firstJust :: Maybe a -> Maybe a -> Maybe a
-firstJust = undefined
+firstJust ma mb = maybe mb return ma
 
 -- | Ensure that both Maybes are 'Just' and retain the first one
 --
@@ -81,4 +86,13 @@ firstJust = undefined
 -- >>> sequenceFirst Nothing Nothing
 -- Nothing
 sequenceFirst :: Maybe a -> Maybe b -> Maybe a
-sequenceFirst = undefined
+sequenceFirst ma mb =
+  ma >>= \a ->
+  mb >>= \_b ->
+  return a
+
+sequenceFirst' :: Maybe a -> Maybe b -> Maybe a
+sequenceFirst' ma mb = do
+  a <- ma
+  b <- mb
+  return a
